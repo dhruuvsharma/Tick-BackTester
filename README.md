@@ -86,6 +86,48 @@ cmake --build build --parallel
 ./build/backtester nifty.csv
 ```
 
+### JSON mode — embeddable polyglot bridge
+
+`tick_backtester` is the same engine wrapped behind a JSON-in / JSON-out
+interface, designed for embedding in a parent process (e.g. DaxAlgo Terminal's
+C# WPF shell). It reads a single JSON object from stdin, runs the backtest,
+and writes a single JSON object to stdout. All progress / info / error
+output goes to stderr.
+
+```bash
+echo '{
+  "strategy_id":            "meanReversion",
+  "symbol":                 "TEST",
+  "tick_data_parquet_path": "/tmp/ticks.parquet",
+  "tick_size":              0.01,
+  "contract_multiplier":    1.0,
+  "starting_cash":          100000.0,
+  "taker_fee_per_unit":     0.01,
+  "params": { "lookback": 50, "entry_z": 2.0, "exit_z": 0.5, "trade_qty": 10 }
+}' | ./build/tick_backtester
+```
+
+Returns:
+
+```json
+{
+  "stats": { "total_return": 0.07, "sharpe": 1.83, "sortino": 2.41, "max_drawdown": 0.04,
+             "trade_count": 142, "win_rate": 0.62, "profit_factor": 1.55, ... },
+  "ending_cash":      107023.5,
+  "total_fees":       28.42,
+  "ticks_processed":  100000,
+  "engine_milliseconds": 312.8,
+  "equity_curve_parquet_path": null,
+  "trades_parquet_path":       null
+}
+```
+
+The parquet schema this mode reads is the one DaxAlgo Terminal's
+`ParquetTickWriter` emits — columns `TimestampMicros` (int64 µs), `Bid`,
+`Ask` (float64). The loader synthesises `last_price` from the mid when
+those columns are absent. Strategy ids match the C# `BacktestStrategyOption.Id`
+catalogue; today only `meanReversion` is wired on this side.
+
 ## Data Format
 
 ### CSV
